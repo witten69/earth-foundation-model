@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aurora Earth Foundation Model</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0a0e1a;
+            color: #d0d0d0;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .header {
+            background: linear-gradient(90deg, rgba(0,40,80,0.9), rgba(0,80,120,0.7));
+            padding: 10px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(0,180,255,0.2);
+            height: 52px;
+        }
+        .header h1 {
+            font-size: 20px;
+            background: linear-gradient(90deg, #00b4d8, #90e0ef);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .header .sub { font-size: 11px; color: #667; margin-left: 12px; }
+        .header-right { display: flex; gap: 12px; align-items: center; }
+        .model-badge {
+            font-size: 11px;
+            padding: 3px 10px;
+            border-radius: 12px;
+            background: rgba(0,180,255,0.15);
+            border: 1px solid rgba(0,180,255,0.3);
+            color: #90e0ef;
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr 320px;
+            height: calc(100vh - 52px);
+        }
+
+        /* Left Panel */
+        .left-panel {
+            background: rgba(255,255,255,0.02);
+            border-right: 1px solid rgba(255,255,255,0.06);
+            padding: 16px;
+            overflow-y: auto;
+        }
+        .section-label {
+            font-size: 11px; font-weight: 600; text-transform: uppercase;
+            letter-spacing: 1.2px; color: #00b4d8; margin-bottom: 10px; margin-top: 16px;
+        }
+        .section-label:first-child { margin-top: 0; }
+
+        .ctrl-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+        .ctrl-label { font-size: 12px; color: #888; min-width: 80px; }
+        .ctrl-input {
+            flex: 1; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 4px; color: #ddd; padding: 5px 8px; font-size: 12px;
+        }
+        select.ctrl-input { cursor: pointer; }
+
+        .btn {
+            display: block; width: 100%; padding: 10px; margin-top: 10px;
+            border: none; border-radius: 6px; font-size: 13px; font-weight: 600;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .btn-primary { background: linear-gradient(135deg, #0077b6, #00b4d8); color: #fff; }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-secondary { background: rgba(255,255,255,0.06); color: #aaa; border: 1px solid rgba(255,255,255,0.1); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .arch-card {
+            background: rgba(0,180,255,0.05); border: 1px solid rgba(0,180,255,0.1);
+            border-radius: 6px; padding: 10px; font-size: 11px; margin-top: 8px;
+        }
+        .arch-row { display: flex; justify-content: space-between; padding: 2px 0; }
+        .arch-label { color: #667; }
+        .arch-value { color: #90e0ef; font-weight: 500; }
+
+        /* Center - Map */
+        .center-panel { position: relative; background: #0a1628; }
+        #weatherMap { width: 100%; height: 100%; z-index: 1; }
+
+        .map-overlay {
+            position: absolute; z-index: 1000;
+            background: rgba(10,14,26,0.85); backdrop-filter: blur(8px);
+            border: 1px solid rgba(0,180,255,0.15); border-radius: 8px;
+            padding: 10px 14px;
+        }
+        .overlay-top { top: 10px; left: 50%; transform: translateX(-50%); text-align: center; }
+        .overlay-bottom { bottom: 10px; left: 10px; right: 10px; }
+
+        .step-info { font-size: 18px; font-weight: 600; color: #00b4d8; }
+        .step-sub { font-size: 11px; color: #667; margin-top: 2px; }
+
+        /* Timeline */
+        .timeline { display: flex; gap: 4px; align-items: center; justify-content: center; }
+        .timeline-dot {
+            width: 20px; height: 20px; border-radius: 50%;
+            background: rgba(0,180,255,0.15); border: 2px solid rgba(0,180,255,0.3);
+            cursor: pointer; transition: all 0.2s; font-size: 9px;
+            display: flex; align-items: center; justify-content: center; color: #667;
+        }
+        .timeline-dot.active { background: #00b4d8; border-color: #90e0ef; color: #fff; }
+        .timeline-dot:hover { border-color: #00b4d8; }
+
+        .play-btn {
+            background: rgba(0,180,255,0.2); border: 1px solid rgba(0,180,255,0.4);
+            border-radius: 50%; width: 32px; height: 32px; color: #00b4d8;
+            cursor: pointer; font-size: 14px; display: flex; align-items: center;
+            justify-content: center; margin: 0 8px;
+        }
+        .play-btn:hover { background: rgba(0,180,255,0.4); }
+
+        /* Right Panel */
+        .right-panel {
+            background: rgba(255,255,255,0.02);
+            border-left: 1px solid rgba(255,255,255,0.06);
+            padding: 12px;
+            overflow-y: auto;
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .chart-card {
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 6px; padding: 10px; flex-shrink: 0;
+        }
+        .chart-card h3 { font-size: 12px; color: #00b4d8; margin-bottom: 6px; }
+        .chart-card canvas { width: 100% !important; }
+
+        /* Color bar legend */
+        .colorbar {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 10px; color: #888; margin-top: 4px;
+        }
+        .colorbar-gradient {
+            flex: 1; height: 10px; border-radius: 3px;
+        }
+
+        /* Loading */
+        .loading-overlay {
+            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7); z-index: 9999;
+            justify-content: center; align-items: center; flex-direction: column; gap: 16px;
+        }
+        .loading-overlay.active { display: flex; }
+        .spinner { width: 40px; height: 40px; border: 3px solid rgba(0,180,255,0.2); border-top-color: #00b4d8; border-radius: 50%; animation: spin 0.7s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { color: #90e0ef; font-size: 14px; }
+
+        /* Stats grid */
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .stat-box {
+            background: rgba(0,0,0,0.2); border-radius: 4px; padding: 8px; text-align: center;
+        }
+        .stat-val { font-size: 18px; font-weight: 700; color: #00b4d8; }
+        .stat-lbl { font-size: 10px; color: #667; margin-top: 2px; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div style="display:flex;align-items:center;">
+        <h1>Aurora Earth Foundation Model</h1>
+        <span class="sub">Inspired by Bodnar et al., Nature 2025</span>
+    </div>
+    <div class="header-right">
+        <span class="model-badge">{{ model_params }} params</span>
+        <span class="model-badge" id="trainedBadge" style="{% if not model_trained %}display:none{% endif %}">Trained</span>
+    </div>
+</div>
+
+<div class="main-layout">
+    <!-- LEFT PANEL -->
+    <div class="left-panel">
+        <div class="section-label">Prediction Controls</div>
+        <div class="ctrl-row">
+            <span class="ctrl-label">Variable</span>
+            <select class="ctrl-input" id="varSelect" onchange="updateVisualization()">
+                <option value="2m Temperature">2m Temperature</option>
+                <option value="Mean Sea Level Pressure">Sea Level Pressure</option>
+                <option value="10m U-Wind">10m U-Wind</option>
+                <option value="10m V-Wind">10m V-Wind</option>
+            </select>
+        </div>
+        <div class="ctrl-row">
+            <span class="ctrl-label">Forecast Steps</span>
+            <input type="range" class="ctrl-input" id="stepsSlider" min="2" max="16" value="8"
+                   style="accent-color:#00b4d8;" oninput="document.getElementById('stepsVal').textContent=this.value">
+            <span id="stepsVal" style="font-size:12px;color:#00b4d8;min-width:20px;">8</span>
+        </div>
+        <div class="ctrl-row">
+            <span class="ctrl-label">Base Temp</span>
+            <input type="range" class="ctrl-input" id="tempSlider" min="-10" max="35" value="15"
+                   style="accent-color:#00b4d8;" oninput="document.getElementById('tempVal').textContent=this.value+'C'">
+            <span id="tempVal" style="font-size:12px;color:#00b4d8;min-width:35px;">15C</span>
+        </div>
+
+        <button class="btn btn-primary" id="predictBtn" onclick="runPrediction(false)">
+            Run Physics Simulation
+        </button>
+        <button class="btn btn-primary" id="predictAIBtn" onclick="runPrediction(true)"
+                style="background:linear-gradient(135deg,#7b2ff7,#00b4d8);margin-top:6px;"
+                {% if not model_trained %}disabled{% endif %}>
+            Run Aurora AI Model
+        </button>
+
+        <div class="section-label">Model Training</div>
+        <div class="ctrl-row">
+            <span class="ctrl-label">Epochs</span>
+            <input type="number" class="ctrl-input" id="epochsInput" value="10" min="1" max="30">
+        </div>
+        <button class="btn btn-secondary" id="trainBtn" onclick="trainModel()">
+            Train Model
+        </button>
+
+        <div class="section-label">Architecture</div>
+        <div class="arch-card">
+            <div class="arch-row"><span class="arch-label">Encoder</span><span class="arch-value">Perceiver</span></div>
+            <div class="arch-row"><span class="arch-label">Backbone</span><span class="arch-value">3D Swin Transformer</span></div>
+            <div class="arch-row"><span class="arch-label">Decoder</span><span class="arch-value">Perceiver</span></div>
+            <div class="arch-row"><span class="arch-label">Latent Levels</span><span class="arch-value">3</span></div>
+            <div class="arch-row"><span class="arch-label">D_model</span><span class="arch-value">128</span></div>
+            <div class="arch-row"><span class="arch-label">Backbone Blocks</span><span class="arch-value">4</span></div>
+            <div class="arch-row"><span class="arch-label">Attn Heads</span><span class="arch-value">4</span></div>
+            <div class="arch-row"><span class="arch-label">Patch Size</span><span class="arch-value">4x4</span></div>
+        </div>
+
+        <div class="section-label">Variables</div>
+        <div class="arch-card" style="font-size:10px;">
+            <div style="margin-bottom:4px;color:#90e0ef;font-weight:600;">Surface (4)</div>
+            <div style="color:#888;">T2m, U10, V10, MSL Pressure</div>
+            <div style="margin-top:6px;margin-bottom:4px;color:#90e0ef;font-weight:600;">Atmospheric (5 x 6 levels)</div>
+            <div style="color:#888;">Z, T, U, V, Q at 50/100/200/500/850/1000 hPa</div>
+        </div>
+    </div>
+
+    <!-- CENTER - MAP -->
+    <div class="center-panel">
+        <div id="weatherMap"></div>
+
+        <div class="map-overlay overlay-top" id="infoOverlay" style="display:none;">
+            <div class="step-info" id="stepInfo">T+0h (Initial State)</div>
+            <div class="step-sub" id="methodInfo">Physics-based Simulation</div>
+        </div>
+
+        <div class="map-overlay overlay-bottom" id="timelineOverlay" style="display:none;">
+            <div style="display:flex;align-items:center;justify-content:center;">
+                <button class="play-btn" id="playBtn" onclick="toggleAnimation()">&#9654;</button>
+                <div class="timeline" id="timeline"></div>
+            </div>
+            <div class="colorbar" style="margin-top:8px;">
+                <span id="cbarMin">-30</span>
+                <div class="colorbar-gradient" id="cbarGradient"
+                     style="background:linear-gradient(90deg,#313695,#4575b4,#74add1,#abd9e9,#ffffbf,#fee090,#fdae61,#f46d43,#d73027,#a50026);"></div>
+                <span id="cbarMax">40</span>
+                <span id="cbarUnit" style="margin-left:4px;">K</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel">
+        <div class="chart-card">
+            <h3>Global Statistics</h3>
+            <div class="stats-grid" id="statsGrid">
+                <div class="stat-box"><div class="stat-val" id="statMean">--</div><div class="stat-lbl">Mean</div></div>
+                <div class="stat-box"><div class="stat-val" id="statRange">--</div><div class="stat-lbl">Range</div></div>
+                <div class="stat-box"><div class="stat-val" id="statMin">--</div><div class="stat-lbl">Min</div></div>
+                <div class="stat-box"><div class="stat-val" id="statMax">--</div><div class="stat-lbl">Max</div></div>
+            </div>
+        </div>
+        <div class="chart-card" style="flex:1;min-height:200px;">
+            <h3>Forecast Evolution</h3>
+            <canvas id="evolutionChart"></canvas>
+        </div>
+        <div class="chart-card" style="flex:1;min-height:200px;">
+            <h3 id="profileTitle">Latitude Profile</h3>
+            <canvas id="profileChart"></canvas>
+        </div>
+        <div class="chart-card" style="flex:1;min-height:180px;" id="trainCard" style="display:none;">
+            <h3>Training Loss</h3>
+            <canvas id="trainChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Loading -->
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">Running prediction...</div>
+</div>
+
+<script>
+// ============ State ============
+let map, heatLayer;
+let predictions = [];
+let currentStep = 0;
+let animTimer = null;
+let evolutionChart = null, profileChart = null, trainChart = null;
+
+// Color scale (blue-red for temperature)
+const COLORS = [
+    [49,54,149],[69,117,180],[116,173,209],[171,217,233],
+    [255,255,191],[254,224,144],[253,174,97],[244,109,67],
+    [215,48,39],[165,0,38]
+];
+
+function valueToColor(val, min, max) {
+    let t = (val - min) / (max - min + 1e-8);
+    t = Math.max(0, Math.min(1, t));
+    const idx = t * (COLORS.length - 1);
+    const lo = Math.floor(idx);
+    const hi = Math.min(lo + 1, COLORS.length - 1);
+    const f = idx - lo;
+    const r = Math.round(COLORS[lo][0] * (1-f) + COLORS[hi][0] * f);
+    const g = Math.round(COLORS[lo][1] * (1-f) + COLORS[hi][1] * f);
+    const b = Math.round(COLORS[lo][2] * (1-f) + COLORS[hi][2] * f);
+    return `rgb(${r},${g},${b})`;
+}
+
+// ============ Map Init ============
+function initMap() {
+    map = L.map('weatherMap', {
+        center: [20, 0], zoom: 2,
+        minZoom: 1, maxZoom: 5,
+        worldCopyJump: true,
+        zoomControl: false,
+    });
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CartoDB',
+        maxZoom: 19,
+    }).addTo(map);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+}
+
+// ============ Visualization ============
+let canvasOverlay = null;
+
+function updateVisualization() {
+    if (predictions.length === 0) return;
+    const step = predictions[currentStep];
+    const varName = document.getElementById('varSelect').value;
+    const varData = step.surface[varName];
+    if (!varData) return;
+
+    const lat = step.lat;
+    const lon = step.lon;
+    const data = varData.data;
+    const vmin = varData.min;
+    const vmax = varData.max;
+
+    // Update info
+    document.getElementById('stepInfo').textContent =
+        `T+${step.lead_time_hours}h ${currentStep === 0 ? '(Initial)' : '(Forecast)'}`;
+    document.getElementById('statMean').textContent = varData.mean.toFixed(1);
+    document.getElementById('statMin').textContent = vmin.toFixed(1);
+    document.getElementById('statMax').textContent = vmax.toFixed(1);
+    document.getElementById('statRange').textContent = (vmax - vmin).toFixed(1);
+    document.getElementById('cbarMin').textContent = vmin.toFixed(0);
+    document.getElementById('cbarMax').textContent = vmax.toFixed(0);
+    document.getElementById('cbarUnit').textContent = varData.unit;
+
+    // Remove old overlay
+    if (canvasOverlay) map.removeLayer(canvasOverlay);
+
+    // Draw colored rectangles
+    const rectGroup = [];
+    const dLat = Math.abs(lat[1] - lat[0]) || 5.625;
+    const dLon = Math.abs(lon[1] - lon[0]) || 5.625;
+
+    for (let i = 0; i < lat.length; i++) {
+        for (let j = 0; j < lon.length; j++) {
+            const val = data[i][j];
+            const color = valueToColor(val, vmin, vmax);
+            const bounds = [
+                [lat[i] - dLat/2, lon[j] - dLon/2],
+                [lat[i] + dLat/2, lon[j] + dLon/2],
+            ];
+            rectGroup.push(
+                L.rectangle(bounds, {
+                    color: 'none', weight: 0, fillColor: color, fillOpacity: 0.6,
+                })
+            );
+        }
+    }
+    canvasOverlay = L.layerGroup(rectGroup).addTo(map);
+
+    // Update timeline
+    document.querySelectorAll('.timeline-dot').forEach((dot, idx) => {
+        dot.classList.toggle('active', idx === currentStep);
+    });
+
+    // Update charts
+    updateProfileChart(step, varName);
+}
+
+function buildTimeline() {
+    const container = document.getElementById('timeline');
+    container.innerHTML = '';
+    predictions.forEach((p, i) => {
+        const dot = document.createElement('div');
+        dot.className = 'timeline-dot' + (i === 0 ? ' active' : '');
+        dot.textContent = i;
+        dot.onclick = () => { currentStep = i; updateVisualization(); };
+        container.appendChild(dot);
+    });
+}
+
+// ============ Charts ============
+function updateEvolutionChart() {
+    const varName = document.getElementById('varSelect').value;
+    const labels = predictions.map(p => `T+${p.lead_time_hours}h`);
+    const means = predictions.map(p => p.surface[varName]?.mean || 0);
+    const mins = predictions.map(p => p.surface[varName]?.min || 0);
+    const maxs = predictions.map(p => p.surface[varName]?.max || 0);
+
+    const ctx = document.getElementById('evolutionChart').getContext('2d');
+    if (evolutionChart) evolutionChart.destroy();
+    evolutionChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Mean', data: means, borderColor: '#00b4d8', backgroundColor: 'rgba(0,180,216,0.1)', fill: false, borderWidth: 2, pointRadius: 3 },
+                { label: 'Max', data: maxs, borderColor: '#f46d43', borderDash: [4,4], borderWidth: 1, pointRadius: 0, fill: false },
+                { label: 'Min', data: mins, borderColor: '#4575b4', borderDash: [4,4], borderWidth: 1, pointRadius: 0, fill: false },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#888', font: { size: 10 } } } },
+            scales: {
+                x: { ticks: { color: '#555', font: { size: 9 } }, grid: { display: false } },
+                y: { ticks: { color: '#555', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            }
+        }
+    });
+}
+
+function updateProfileChart(step, varName) {
+    const data = step.surface[varName]?.data;
+    if (!data) return;
+    const lat = step.lat;
+    // Average over longitude
+    const profile = data.map(row => row.reduce((a, b) => a + b, 0) / row.length);
+
+    const ctx = document.getElementById('profileChart').getContext('2d');
+    if (profileChart) profileChart.destroy();
+    profileChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: lat.map(l => l.toFixed(0) + '\u00B0'),
+            datasets: [{
+                label: varName,
+                data: profile,
+                borderColor: '#00b4d8', backgroundColor: 'rgba(0,180,216,0.15)',
+                fill: true, borderWidth: 1.5, pointRadius: 0,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    title: { display: true, text: 'Latitude', color: '#888', font: { size: 10 } },
+                    ticks: { color: '#555', font: { size: 9 }, maxTicksLimit: 10 },
+                    grid: { display: false },
+                },
+                y: { ticks: { color: '#555', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            }
+        }
+    });
+}
+
+function updateTrainChart(history) {
+    const ctx = document.getElementById('trainChart').getContext('2d');
+    if (trainChart) trainChart.destroy();
+    trainChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: history.map((_, i) => `${i + 1}`),
+            datasets: [{
+                label: 'MAE Loss',
+                data: history,
+                borderColor: '#7b2ff7', backgroundColor: 'rgba(123,47,247,0.1)',
+                fill: true, borderWidth: 2, pointRadius: 3,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#888', font: { size: 10 } } } },
+            scales: {
+                x: { title: { display: true, text: 'Epoch', color: '#888', font: { size: 10 } }, ticks: { color: '#555' }, grid: { display: false } },
+                y: { title: { display: true, text: 'Loss', color: '#888', font: { size: 10 } }, ticks: { color: '#555' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            }
+        }
+    });
+}
+
+// ============ Animation ============
+function toggleAnimation() {
+    if (animTimer) {
+        clearInterval(animTimer);
+        animTimer = null;
+        document.getElementById('playBtn').innerHTML = '&#9654;';
+    } else {
+        document.getElementById('playBtn').innerHTML = '&#9646;&#9646;';
+        animTimer = setInterval(() => {
+            currentStep = (currentStep + 1) % predictions.length;
+            updateVisualization();
+        }, 800);
+    }
+}
+
+// ============ API Calls ============
+async function runPrediction(useModel) {
+    const steps = parseInt(document.getElementById('stepsSlider').value);
+    const baseTemp = parseInt(document.getElementById('tempSlider').value);
+    showLoading(true, useModel ? 'Running Aurora AI Model...' : 'Running Physics Simulation...');
+
+    try {
+        const resp = await fetch('/api/predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ steps, use_model: useModel, base_temp: baseTemp }),
+        });
+        const data = await resp.json();
+
+        predictions = data.predictions;
+        currentStep = 0;
+        document.getElementById('methodInfo').textContent = data.method;
+
+        buildTimeline();
+        updateVisualization();
+        updateEvolutionChart();
+
+        document.getElementById('infoOverlay').style.display = 'block';
+        document.getElementById('timelineOverlay').style.display = 'block';
+    } catch (err) {
+        alert('Error: ' + err.message);
+    } finally {
+        showLoading(false);
+    }
+}
+
+async function trainModel() {
+    const epochs = parseInt(document.getElementById('epochsInput').value) || 10;
+    showLoading(true, `Training Aurora model (${epochs} epochs)... This may take a few minutes.`);
+
+    try {
+        const resp = await fetch('/api/train', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ epochs }),
+        });
+        const data = await resp.json();
+
+        if (data.success) {
+            document.getElementById('trainedBadge').style.display = 'inline';
+            document.getElementById('predictAIBtn').disabled = false;
+            updateTrainChart(data.history);
+            document.getElementById('trainCard').style.display = 'block';
+            alert(`Training complete! Final loss: ${data.final_loss.toFixed(6)}`);
+        }
+    } catch (err) {
+        alert('Training error: ' + err.message);
+    } finally {
+        showLoading(false);
+    }
+}
+
+function showLoading(show, text) {
+    document.getElementById('loadingOverlay').classList.toggle('active', show);
+    if (text) document.getElementById('loadingText').textContent = text;
+}
+
+// ============ Init ============
+initMap();
+</script>
+</body>
+</html>
